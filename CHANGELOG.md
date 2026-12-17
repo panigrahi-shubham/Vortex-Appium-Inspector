@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Changed: the phone, the selected control and the recording fit one window, and each panel scrolls on its own. The phone frame is blue when a click only selects and amber when Quick record will act on the phone.
+- Changed: the old picture stays, dimmed and locked, during a refresh. A failed refresh still removes it.
+- Faster: status updates leave out the captured screen (`/api/status?screen=0`; the default answer is unchanged), reads no longer trigger status updates, and selecting a control no longer rebuilds the element tree.
+- Added: the browser waits for the recorder to finish starting instead of showing an error.
+
 ## 2.0.0 — 2026-11-18
 
 - Replay checks available Python installations for pytest and the Appium client. An explicitly configured interpreter still takes precedence.

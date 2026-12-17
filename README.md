@@ -6,7 +6,7 @@ A separate Appium-only edition of Vortex for Android. Inspect a phone, record ac
 
 ## Reliability Engine v2
 
-Open **Actions → Reliability settings** for condition timeouts, stable bounds, bounded scrolling, keyboard handling and navigation suggestions. Suggested checks require your approval. Choose a saved checkpoint under **Playback scope** to replay from step 1 through that checkpoint; results clearly identify partial runs.
+Open **Actions → Waits, scrolling and navigation checks** for condition timeouts, stable bounds, bounded scrolling, keyboard handling and navigation suggestions. Suggested checks require your approval. Choose a saved checkpoint under **Playback scope** to replay from step 1 through that checkpoint; results clearly identify partial runs.
 
 New actions retain screen identity, element attributes, locator verification and context. Plain exports keep test steps in a short Python file and put fixtures, waits, scrolling and failure capture in a reusable support file beside it. Keep both files together. POM exports include their reusable base page. All exports compile before saving and save failed-step evidence when run independently with pytest. Missing locators fail instead of silently switching to recorded coordinates. Explicit point taps, swipes and pauses remain explicit. Older recording formats remain readable.
 
@@ -14,11 +14,11 @@ See the [design, compatibility notes and validation](docs/RELIABILITY_V2.md) and
 
 ## Workspace controls and tutorial
 
-Open **Tutorial · Start here** at the top of the app for a beginner walkthrough: connect your phone, inspect controls, copy locators, create a file, record actions and assertions, save and replay. Each section has a button that shows the relevant control without performing phone actions.
+Open **Tutorial** at the top of the app for a beginner walkthrough: connect your phone, inspect controls, copy locators, create a file, record actions and assertions, save and replay. Each section has a button that shows the relevant control without performing phone actions.
 
 - **Inspect element** above the phone image turns Quick record off. Click a control in the screenshot or tree to select it without tapping the phone.
 - **Simple inspect** keeps a selector and Python preview visible above the full locator list. Choose **Use text**, **Use ID / label** or **Use point**. Hovering over the phone image previews a candidate instantly from the captured hierarchy; it sends no device commands. Native text and ID remain usable inside a WebView when Android exposes them, even without DOM debugging.
-- **Auto-refresh screen** follows phone changes every 2 or 5 seconds. It pauses while a selection is pinned, an input is being edited, a dialog is open, or the Inspector is hidden. **Resume live** clears the pinned selection and resumes captures. A failed capture stops automatic requests. Captures and actions never overlap.
+- **Auto-refresh** follows phone changes every 2 or 5 seconds. It pauses while a selection is pinned, an input is being edited, a dialog is open, or the Inspector is hidden. **Resume live** clears the pinned selection and resumes captures. A failed capture stops automatic requests. Captures and actions never overlap.
 - **Actions** is the single panel beneath the selected locator. **Tap** contains taps, long press, double tap and scroll-to; **Type** contains text entry, secret input and clear; **Assert** contains every assertion; **More** contains swipes, waits, keyboard, deep links, checkpoints and activity checks. Launch, Back, Home and Close app stay visible in that panel. The full element tree and locator list are expandable below the actions. Quick-record input selection and the **F** shortcut open Type automatically.
 - **Copy locator**, **Copy Python** and **Copy element** appear under the selected control. They copy the chosen locator value, a Python lookup, or element details as JSON. Copy buttons clear when the screen or context changes. **Copy file code** copies the displayed generated file.
 - **New file** in the Recording heading creates a saved Plain/POM starter using a test name and module. Existing names are refused. If you have current steps, save them first or explicitly acknowledge discarding them. Record actions, then **Save test** updates the starter. Empty starters cannot replay in Vortex and are skipped when run directly with pytest.

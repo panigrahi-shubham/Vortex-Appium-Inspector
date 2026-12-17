@@ -21,8 +21,21 @@ function hasOwnUniqueLocator(node: NativeNode, ps: PageSource): boolean {
   return !/EditText$/.test(node.className) && unique('text');
 }
 
+// Evaluating XPaths is the slow part, and selecting, confirming and tapping a control all need the same anchors.
+const remembered = new WeakMap<PageSource, Map<string, Candidate[]>>();
+
 export async function anchorCandidates(node: NativeNode, ps: PageSource, xml: string | null, max = 2): Promise<Candidate[]> {
-  if (!xml || !XPATH_NAME.test(node.className) || hasOwnUniqueLocator(node, ps)) return [];
+  if (!xml) return [];
+  let screen = remembered.get(ps);
+  if (!screen) remembered.set(ps, (screen = new Map()));
+  const key = `${node.index}/${max}`;
+  let found = screen.get(key);
+  if (!found) screen.set(key, (found = await findAnchors(node, ps, xml, max)));
+  return found.map((c) => ({ ...c })); // callers add scores and device results to their copy
+}
+
+async function findAnchors(node: NativeNode, ps: PageSource, xml: string, max: number): Promise<Candidate[]> {
+  if (!XPATH_NAME.test(node.className) || hasOwnUniqueLocator(node, ps)) return [];
   const textCount = new Map<string, number>();
   for (const n of ps.nodes) if (n.text) textCount.set(n.text, (textCount.get(n.text) ?? 0) + 1);
   const usable = (n: NativeNode) => n.index !== node.index && !!n.text && n.text.length <= 40 && textCount.get(n.text) === 1 && !/EditText$/.test(n.className) && !looksDynamic(n.text) && n.packageName === node.packageName;

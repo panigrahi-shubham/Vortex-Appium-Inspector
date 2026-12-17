@@ -49,6 +49,8 @@ interface Route {
   path: string | RegExp;
   /** Runs in the serial queue (everything that touches the phone, the server or the recording). */
   exclusive?: boolean;
+  /** Only reads: a success changes nothing, so open pages are not told to read the status again. */
+  quiet?: boolean;
   run: (body: Body, url: URL) => unknown;
 }
 
@@ -73,7 +75,7 @@ function settingsPatch(body: Body) {
 
 const routes: Route[] = [
   { method: 'GET', path: '/api/health', run: () => ({ name: 'vortex-appium-inspector', ready: true }) },
-  { method: 'GET', path: '/api/status', exclusive: true, run: () => app.status() },
+  { method: 'GET', path: '/api/status', exclusive: true, run: (_b, url) => app.status(url.searchParams.get('screen') !== '0') },
   { method: 'GET', path: '/api/devices', run: () => (mockMode ? [{ serial: 'mock-device', model: 'TradeHub simulated phone', state: 'device' }] : app.devices.list()) },
   { method: 'GET', path: '/api/python', run: () => app.python() },
   { method: 'GET', path: '/api/preflight', run: () => app.preflight() },
@@ -103,9 +105,9 @@ const routes: Route[] = [
   { method: 'POST', path: '/api/screen', exclusive: true, run: (b) => app.capture(b.autoWeb !== false, b.context ? String(b.context) : undefined) },
 
   // Locators
-  { method: 'POST', path: '/api/inspect', exclusive: true, run: (b) => app.inspect(b) },
-  { method: 'POST', path: '/api/inspect/verify', exclusive: true, run: (b) => app.verifyOne(b) },
-  { method: 'POST', path: '/api/locator/search', exclusive: true, run: (b) => app.search(b) },
+  { method: 'POST', path: '/api/inspect', exclusive: true, quiet: true, run: (b) => app.inspect(b) },
+  { method: 'POST', path: '/api/inspect/verify', exclusive: true, quiet: true, run: (b) => app.verifyOne(b) },
+  { method: 'POST', path: '/api/locator/search', exclusive: true, quiet: true, run: (b) => app.search(b) },
 
   // Recording
   { method: 'POST', path: '/api/action', exclusive: true, run: (b) => app.action(b) },
@@ -117,7 +119,7 @@ const routes: Route[] = [
   { method: 'POST', path: '/api/recording/approve-suggestion', exclusive: true, run: (b) => app.recording.approveSuggestion(b.index, b.id) },
 
   // Saved tests
-  { method: 'POST', path: '/api/generate', exclusive: true, run: (b) => app.build(b) },
+  { method: 'POST', path: '/api/generate', exclusive: true, quiet: true, run: (b) => app.build(b) },
   { method: 'POST', path: '/api/save', exclusive: true, run: (b) => app.save(b) },
   { method: 'POST', path: '/api/new', exclusive: true, run: (b) => app.project.create(b) },
   { method: 'POST', path: '/api/load', exclusive: true, run: (b) => app.load({ module: b.module, case: b.case }) },
@@ -188,7 +190,14 @@ const server = http.createServer(async (req, res) => {
   try {
     const denied = checkLocalRequest(req, port);
     if (denied) return json(res, 403, { error: denied });
-    if (!ready) return json(res, 503, { error: 'Recorder is starting. Retry shortly.' });
+    if (!ready) {
+      // A browser opened during start-up waits here and loads the Inspector by itself.
+      if (req.method === 'GET' && req.url === '/') {
+        res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '1', 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP });
+        return void res.end('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="1"><title>Starting Vortex</title><body style="background:#0c1017;color:#edf2ff;font:16px system-ui;padding:40px">Starting the Inspector. This page opens it when it is ready.');
+      }
+      return json(res, 503, { error: 'Recorder is starting. Retry shortly.' });
+    }
     const url = new URL(req.url || '/', `http://127.0.0.1:${port}`);
     const method = req.method ?? 'GET';
 
@@ -201,12 +210,14 @@ const server = http.createServer(async (req, res) => {
         throw problem('Unknown endpoint.', 'NOT_FOUND', 404);
       }
       const body = method === 'POST' ? await readBody(req) : {};
+      let quiet = false;
       try {
         const out = route.exclusive ? await app.exclusive(async () => route.run(body, url)) : await route.run(body, url);
+        quiet = route.quiet === true;
         return json(res, 200, out);
       } finally {
         // A POST may have changed something even when it failed (a start that left an "exited" server, say).
-        if (method === 'POST') app.changed();
+        if (method === 'POST' && !quiet) app.changed();
       }
     }
 

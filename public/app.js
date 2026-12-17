@@ -48,11 +48,18 @@ async function api(url, body) {
   return data;
 }
 
+/** The element tree is one fieldset, so a screen with thousands of controls is disabled in a single change. */
+function setBusy(on) {
+  document.body.classList.toggle("busy", on);
+  $("tree").disabled = on;
+  document.querySelectorAll("button:not(#tree button)").forEach((b) => (b.disabled = on));
+}
+
 /** Runs one user action at a time; buttons are disabled meanwhile so a slow phone cannot be double-clicked. */
 async function task(fn) {
   if (busy) return;
   busy = true;
-  document.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  setBusy(true);
   try {
     await fn();
   } catch (e) {
@@ -60,7 +67,7 @@ async function task(fn) {
     showFailureEvidence(e);
   } finally {
     busy = false;
-    document.querySelectorAll("button").forEach((b) => (b.disabled = false));
+    setBusy(false);
     updateCopyButtons();
     updateLiveStatus();
     // Session errors must be reflected even when the failed operation never reached status().
@@ -143,11 +150,11 @@ function quickLocator(node) {
 function renderSimpleInspector() {
   const locator = screen && (selected || ($("coordinates").checked && point)) ? locatorToCopy : null;
   $("bestLocatorKind").textContent = locator ? ({ id: "ID", "accessibility id": "Label", "-android uiautomator": "Text / UiSelector", xpath: "XPath", "css selector": "CSS", coordinates: "Point" }[locator.using] || "Selected locator") : "Simple inspect";
-  $("bestLocatorValue").textContent = locator?.value || "Select an element on the phone image or in the tree.";
+  $("bestLocatorValue").textContent = locator?.value || "Select a control on the phone screen or in the element tree.";
   $("bestLocatorPython").textContent = locator ? pythonLookup(locator) : "";
   $("bestLocatorNote").textContent = locator?.using === "coordinates"
     ? `Point at ${pct(point.x, screen.width)}, ${pct(point.y, screen.height)}. Layout-dependent; use Tap to execute. Points are not element assertions.`
-    : "From the captured screen. Text and ID can work in WebViews without DOM access. Expand all locators for verification.";
+    : locator ? "From the captured screen. Open the element tree and locators to check it on the phone." : "";
 }
 function usePoint() {
   if (!screen || !point) return;
@@ -195,10 +202,12 @@ $("coordinates").onchange = () => {
 
 // ---- screen and tree -------------------------------------------------------------------------
 
+let webNodes = { web: null, list: [] }; // DOM controls in the shape of native ones, built once per capture
 function nodes() {
-  return isNative()
-    ? screen?.nodes || []
-    : (screen?.web?.nodes || []).map((n) => ({
+  if (isNative()) return screen?.nodes || [];
+  if (!screen?.web) return [];
+  if (webNodes.web !== screen.web)
+    webNodes = { web: screen.web, list: screen.web.nodes.map((n) => ({
         ...n,
         index: n.i,
         bounds: n.screen,
@@ -206,7 +215,8 @@ function nodes() {
         text: n.text,
         resourceId: n.attrs?.id || "",
         contentDesc: n.attrs?.["aria-label"] || "",
-      }));
+      })) };
+  return webNodes.list;
 }
 
 function boxStyle(r) {
@@ -243,11 +253,14 @@ function drawMatches(indexes) {
 }
 
 function clearOverlays() {
+  hovered = null;
   $("highlight").style.display = "none";
   $("hoverHighlight").style.display = "none";
-  $("hoverLocator").textContent = "Move over the phone image for an instant locator preview. Click to select and copy.";
+  $("hoverLocator").textContent = "Point at the phone screen to preview a locator.";
   $("matches").replaceChildren();
 }
+
+let hovered = null; // control under the pointer, so moving inside it redraws nothing
 
 function renderScreen(fresh) {
   screen = fresh;
@@ -274,6 +287,8 @@ function renderScreen(fresh) {
     return;
   }
   $("screenshot").src = fresh.img;
+  $("phone").style.setProperty("--ratio", fresh.width / fresh.height || 0.46);
+  $("point").textContent = "";
   $("dimensions").textContent = `${fresh.width} × ${fresh.height}`;
   $("webStatus").textContent = fresh.webMessage;
   $("webStatus").classList.toggle("fallback", !!fresh.webMessage?.includes("DOM is not exposed") || !!fresh.webMessage?.includes("DOM unavailable"));
@@ -295,7 +310,7 @@ function renderTree() {
   $("selector").readOnly = native;
   $("selector").placeholder = native ? "Select a control, then click a locator above to use it" : "Choose or enter a CSS / XPath locator";
   const query = $("search").value.toLowerCase();
-  $("tree").replaceChildren();
+  const rows = document.createDocumentFragment();
   for (const n of nodes()) {
     if (searchHits && !searchHits.has(n.index)) continue;
     if (query && ![n.text, n.resourceId, n.contentDesc, n.className].join(" ").toLowerCase().includes(query)) continue;
@@ -306,9 +321,19 @@ function renderTree() {
     detail.textContent = `${n.className} · ${n.resourceId || "no resource ID"}`;
     b.append(title, detail);
     b.classList.toggle("active", selected?.index === n.index);
-    b.onclick = () => task(() => choose(n));
-    $("tree").append(b);
+    b.dataset.index = n.index;
+    rows.append(b);
   }
+  $("tree").replaceChildren(rows);
+}
+$("tree").onclick = (event) => {
+  const row = event.target.closest("button");
+  const n = row && nodes().find((x) => String(x.index) === row.dataset.index);
+  if (n) task(() => choose(n, false));
+};
+function markTreeRow(n) {
+  $("tree").querySelector(".active")?.classList.remove("active");
+  $("tree").querySelector(`[data-index="${n.index}"]`)?.classList.add("active");
 }
 
 function showPoint() {
@@ -320,7 +345,7 @@ function showPoint() {
 // ---- locators --------------------------------------------------------------------------------
 
 /** Selecting is instant: candidates are ranked from the captured screen. The phone is asked about one only. */
-async function choose(n) {
+async function choose(n, showActions = true) {
   selected = n;
   chosen = null;
   locatorToCopy = null;
@@ -331,7 +356,7 @@ async function choose(n) {
     point = { x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) };
     highlight(n);
   }
-  renderTree();
+  markTreeRow(n);
   $("selected").textContent = `${label(n)}\n${n.className}\n${r ? `Bounds ${r.x}, ${r.y} · ${r.w} × ${r.h}` : ""}`;
   $("secret").checked = !!n.flags?.password;
   locatorToCopy = quickLocator(n);
@@ -352,7 +377,7 @@ async function choose(n) {
   updateCopyButtons();
   showPoint();
   if (isNative() && result.recommended) confirmOnPhone(token, n.index, result.recommended);
-  $("actionCenter").scrollIntoView({ block: "nearest" });
+  if (showActions) $("actionCenter").scrollIntoView({ block: "nearest" });
 }
 
 /** Background check of the recommended locator: one lookup on the phone, never blocking the tester. */
@@ -519,6 +544,7 @@ async function act(type, args = {}, extra = {}) {
   steps = data.steps;
   renderScreen(data.screen);
   renderSteps();
+  $("steps").scrollTop = $("steps").scrollHeight;
   savedRef = null;
   renderGenerated([]);
   notice(
@@ -561,12 +587,15 @@ for (const [kind, [tab]] of Object.entries(actionPanes)) {
 }
 
 function hitAt(p) {
-  return nodes()
-    .filter((n) => {
-      const b = n.bounds;
-      return b && b.w > 0 && b.h > 0 && p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
-    })
-    .sort((a, b) => a.bounds.w * a.bounds.h - b.bounds.w * b.bounds.h)[0];
+  // The smallest control containing the point; the first one wins a tie.
+  let best, bestArea = Infinity;
+  for (const n of nodes()) {
+    const b = n.bounds;
+    if (!b || b.w <= 0 || b.h <= 0 || p.x < b.x || p.x >= b.x + b.w || p.y < b.y || p.y >= b.y + b.h) continue;
+    const area = b.w * b.h;
+    if (area < bestArea) (best = n), (bestArea = area);
+  }
+  return best;
 }
 
 function imagePoint(event) {
@@ -580,6 +609,8 @@ $("screenshot").onmousemove = (event) => {
   if (!screen || busy || $("quick").checked) return;
   const p = imagePoint(event);
   const hit = hitAt(p);
+  if (hit && hit === hovered) return;
+  hovered = hit;
   const preview = hit ? quickLocator(hit) : null;
   $("hoverLocator").textContent = preview ? `${preview.using}: ${preview.value} · Click to select`
     : hit ? `${label(hit)} · Click for DOM locators` : `Point: ${p.x},${p.y} · Click, then Use point`;
@@ -588,6 +619,7 @@ $("screenshot").onmousemove = (event) => {
   else box.style.display = "none";
 };
 $("screenshot").onmouseleave = () => {
+  hovered = null;
   $("hoverHighlight").style.display = "none";
 };
 
@@ -705,12 +737,15 @@ function stepText(s, i) {
   return `${i + 1}. ${s.type.replaceAll("_", " ")} · ${s.title}${tail}`;
 }
 
+let stepsShown = ""; // what the list shows, so a status update that changed nothing leaves it alone
 function renderSteps() {
+  stepsShown = JSON.stringify(steps);
   const checkpoint = $("playbackCheckpoint").value;
   $("playbackCheckpoint").replaceChildren(new Option("Full saved test", ""), ...steps.flatMap((s, i) => s.type === "checkpoint" ? [new Option(`Through step ${i + 1}: ${s.args?.name || "checkpoint"}`, String(i + 1))] : []));
   if ([...$("playbackCheckpoint").options].some(o => o.value === checkpoint)) $("playbackCheckpoint").value = checkpoint;
   $("stepCount").textContent = steps.length;
   $("steps").replaceChildren();
+  if (!steps.length) $("steps").append(Object.assign(document.createElement("div"), { className: "empty", textContent: "No steps yet. Attach your phone, select a control, then choose Tap, Type or Assert." }));
   const change = (url, body, message) =>
     task(async () => {
       steps = (await api(url, body)).steps;
@@ -728,6 +763,7 @@ function renderSteps() {
       const b = document.createElement("button");
       b.textContent = symbol;
       b.title = title;
+      b.setAttribute("aria-label", `${title}, step ${i + 1}`);
       b.hidden = !enabled;
       b.onclick = fn;
       tools.append(b);
@@ -785,11 +821,12 @@ function config() {
 const allFiles = (r) => [...r.files, ...(r.sharedFiles || [])];
 function renderGenerated(files) {
   generated = files;
+  $("files").hidden = !files.length;
   $("files").replaceChildren(...generated.map((f) => new Option(f.path, f.path)));
   renderCode();
 }
 function renderCode() {
-  $("code").textContent = generated.find((f) => f.path === $("files").value)?.content || "Create a new file, or record steps and click Preview to see your Python test.";
+  $("code").textContent = generated.find((f) => f.path === $("files").value)?.content || "Record steps, then choose Preview to see the Python test.";
   updateCopyButtons();
 }
 
@@ -826,6 +863,7 @@ $("newFileForm").onsubmit = (event) => {
       $("output").textContent = "New starter file. Record steps and Save test before replaying.";
       $("repair").replaceChildren();
       $("repair").hidden = true;
+      renderSteps();
       await status();
       savedRef = r.ref;
       $("saved").value = JSON.stringify(r.ref);
@@ -838,7 +876,11 @@ $("newFileForm").onsubmit = (event) => {
     }
   });
 };
+let savedShown = null;
 function renderSaved(project) {
+  const listed = project.modules.flatMap((m) => m.cases.map((c) => `${c.module}/${c.case}`)).join("\n");
+  if (listed === savedShown) return;
+  savedShown = listed;
   const old = $("saved").value;
   $("saved").replaceChildren(new Option("Choose a saved test", ""));
   for (const m of project.modules) {
@@ -852,6 +894,7 @@ $("save").onclick = () =>
   task(async () => {
     const r = await api("save", config());
     renderGenerated(allFiles(r));
+    renderSteps();
     await status();
     if (r.saved.conflicts.length) {
       savedRef = null;
@@ -955,14 +998,15 @@ function serverLine(m) {
   return line;
 }
 
-async function status() {
-  const s = await api("status");
+/** The screen (picture and controls) is sent only when asked for: it is large, and captures return it anyway. */
+async function status(withScreen = false) {
+  const s = await api(withScreen ? "status" : "status?screen=0");
   if (!s.session.open && screen) renderScreen(null);
   const state = s.server.server?.state || "disconnected";
   $("status").textContent = `Appium: ${state}${s.server.server ? ` on ${s.server.server.port}` : ""} · ${s.session.open ? "session attached" : "session closed"}`;
   $("status").classList.toggle("error", ["exited", "unhealthy", "unreachable"].includes(state));
   steps = s.steps;
-  renderSteps();
+  if (JSON.stringify(steps) !== stepsShown) renderSteps();
   renderSaved(s.project);
   $("history").replaceChildren();
   for (const r of s.history.slice(0, 6)) {
@@ -1141,8 +1185,13 @@ $("detach").onclick = () =>
     notice("Inspector session closed.");
   });
 const refresh = async () => {
-  renderScreen(null);
-  renderScreen(await api("screen", { autoWeb: $("autoWeb").checked }));
+  // The old picture stays, dimmed and locked, until the new one arrives. A failed capture removes it.
+  try {
+    renderScreen(await api("screen", { autoWeb: $("autoWeb").checked }));
+  } catch (e) {
+    renderScreen(null);
+    throw e;
+  }
   notice("Screen refreshed.");
 };
 $("refresh").onclick = () => task(refresh);
@@ -1173,12 +1222,9 @@ $("quick").onchange = () => {
   $("inspectMode").setAttribute("aria-pressed", String(!$("quick").checked));
   $("inspectMode").classList.toggle("primary", !$("quick").checked);
   $("inspectHint").textContent = $("quick").checked
-    ? "Quick record: clicking the screenshot performs an action. Click Inspect element to return to selecting and copying."
-    : "Inspect mode: click an element on the phone image or in the tree. Its locators appear in the middle panel.";
+    ? "A click taps the control on the phone and records the step. For a text field, type and press Enter."
+    : "A click selects a control and lists its locators. It never taps the phone.";
   $("phone").classList.toggle("quick", $("quick").checked);
-  $("point").textContent = $("quick").checked
-    ? "Quick record is on: a click taps the control on the phone and records the step. Click a text field, type, press Enter."
-    : "Click the screenshot to inspect a control. Selecting never taps the phone.";
 };
 $("inspectMode").onclick = () => {
   $("coordinates").checked = false;
@@ -1206,18 +1252,26 @@ function livePauseReason() {
 function updateLiveStatus() {
   const enabled = $("autoRefresh").checked;
   const reason = enabled ? livePauseReason() : "";
-  $("liveScreenStatus").textContent = !enabled ? "Manual refresh. Enable auto-refresh to follow changes made on the phone."
+  $("liveScreenStatus").textContent = !enabled ? "Auto-refresh is off. Turn it on to follow changes made on the phone."
     : reason ? `${reason}. ${reason.includes("inspection") || reason.includes("editing") ? "Choose Resume live to continue." : ""}`
     : `Live screen · ${lastCaptureAt ? "updated " + lastCaptureAt.toLocaleTimeString() : "waiting for capture"}`;
   $("resumeLive").hidden = !enabled || !screen || !reason.includes("inspection") && !reason.includes("editing");
 }
+/** True when a new capture shows exactly what is on the page already. */
+const sameScreen = (a, b) => a.img === b.img && a.width === b.width && a.height === b.height && a.webMessage === b.webMessage &&
+  JSON.stringify([a.nodes, a.web]) === JSON.stringify([b.nodes, b.web]);
 async function captureLiveScreen() {
   if (!$("autoRefresh").checked || busy) return;
   if (livePauseReason()) return updateLiveStatus();
   await task(async () => {
     $("liveScreenStatus").textContent = "Refreshing the phone screen…";
     try {
-      renderScreen(await api("screen", { autoWeb: $("autoWeb").checked }));
+      const fresh = await api("screen", { autoWeb: $("autoWeb").checked });
+      if (screen && !selected && !point && sameScreen(screen, fresh)) {
+        screen = fresh; // only the one-use token changed
+        hovered = null;
+        lastCaptureAt = new Date();
+      } else renderScreen(fresh);
     } catch (e) {
       $("autoRefresh").checked = false;
       clearInterval(autoRefreshTimer);
@@ -1420,7 +1474,7 @@ document.addEventListener("keydown", (e) => {
 await task(async () => {
   let listError = null;
   await discover().catch((e) => (listError = e));
-  const s = await status();
+  const s = await status(true);
   if (s.pkg) $("pkg").value = s.pkg;
   if (s.screen) renderScreen(s.screen);
   if (s.active.length) {

@@ -4,7 +4,7 @@
 import { allCandidates } from '../engines/appium/anchor-locators.ts';
 import type { AppiumInspector } from '../engines/appium/inspector.ts';
 import { searchLocal, type SearchUsing } from '../engines/appium/locator-search.ts';
-import { partsForCandidate, rankOffline, recommendOffline, xpathLiteral } from '../engines/appium/native-locators.ts';
+import { partsForCandidate, rankOffline, recommendOffline, xpathLiteral, type Candidate } from '../engines/appium/native-locators.ts';
 import { applyStability, CaptureHistory } from '../engines/appium/stability.ts';
 import { webCandidates } from '../engines/webview/web-locators.ts';
 import type { DomSnapshot } from '../engines/webview/dom.ts';
@@ -56,7 +56,7 @@ export class LocatorService {
    * The locator an action on this control uses. With `chosen`, exactly the candidate the tester picked;
    * otherwise ID, then label, then text, then an anchor to a nearby label, and only then the absolute XPath.
    */
-  async nativeTarget(index: number, screen: Snapshot, chosen?: { strategy: string; value: string } | null, collection = false): Promise<Target> {
+  async nativeTarget(index: number, screen: Snapshot, chosen?: { strategy: string; value: string } | null, collection = false, known?: Candidate[]): Promise<Target> {
     const n = screen.nodes.find((x) => x.index === index);
     if (!n) throw problem('Select a control on the current screen.');
     if (chosen) {
@@ -77,7 +77,7 @@ export class LocatorService {
       if (matches.length === 1) return targetFor({ by, value }, n.text || n.contentDesc || value);
     }
     // No id, label or usable text. Prefer a locator anchored to a nearby label over the absolute path.
-    const { candidates } = await this.ranked(index);
+    const candidates = known ?? (await this.ranked(index)).candidates;
     const anchor = candidates.find((c) => c.strategy === 'xpath anchor');
     if (anchor) {
       const label = /@text=(?:'([^']*)'|"([^"]*)")/.exec(anchor.value);
@@ -99,7 +99,7 @@ export class LocatorService {
     if (!body.verify) {
       // Instant: ranked from the screen already in memory, no device round trip.
       const { node, candidates, recommended } = await this.ranked(index);
-      return { node, candidates, recommended, target: await this.nativeTarget(index, screen) };
+      return { node, candidates, recommended, target: await this.nativeTarget(index, screen, null, false, candidates) };
     }
     return this.#native(() => this.#inspector.locators(index));
   }

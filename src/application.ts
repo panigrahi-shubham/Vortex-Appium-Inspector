@@ -115,7 +115,8 @@ export class Application {
   set snapshot(v) { this.session.snapshot = v; }
   get serial() { return this.session.serial; }
 
-  async status() {
+  /** `withScreen` false leaves out the captured picture and controls, which make up almost all of the answer. */
+  async status(withScreen = true) {
     return {
       name: 'Vortex Appium Inspector',
       version: VERSION,
@@ -126,7 +127,7 @@ export class Application {
       serial: this.session.serial,
       pkg: this.recording.pkg,
       steps: this.recording.steps,
-      screen: this.session.snapshot,
+      ...(withScreen ? { screen: this.session.snapshot } : {}),
       active: this.runner.active(),
       history: this.runner.history(),
       project: listProject(this.outDir),

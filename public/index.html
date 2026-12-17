@@ -8,18 +8,15 @@
   </head>
   <body>
     <header>
-      <div>
-        <strong>VORTEX</strong><span class="badge">APPIUM EDITION · 2.0.0</span>
-        <p>Inspect, record, verify.</p>
-      </div>
+      <strong title="Vortex Appium Inspector 2.0.0">Vortex Appium Inspector</strong>
+      <nav class="workspace-tabs" role="tablist" aria-label="Workspace">
+        <button id="inspectorTab" role="tab" aria-selected="true" aria-controls="inspectorView">Inspector</button>
+        <button id="tutorialTab" role="tab" aria-selected="false" aria-controls="tutorialView" tabindex="-1">Tutorial</button>
+      </nav>
       <span id="status">Connecting…</span>
-      <button id="shortcuts" title="Keyboard shortcuts">?</button>
+      <button id="shortcuts" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
       <button id="setup">Server &amp; setup</button>
     </header>
-    <nav class="workspace-tabs" role="tablist" aria-label="Workspace">
-      <button id="inspectorTab" role="tab" aria-selected="true" aria-controls="inspectorView">Inspector &amp; recorder</button>
-      <button id="tutorialTab" role="tab" aria-selected="false" aria-controls="tutorialView" tabindex="-1">Tutorial · Start here</button>
-    </nav>
     <div id="notice" role="status">Start or connect an Appium server, choose your phone, and attach.</div>
     <div id="inspectorView" role="tabpanel" aria-labelledby="inspectorTab">
     <section class="connection">
@@ -28,7 +25,7 @@
           <option>Discovering phones…</option>
         </select></label
       >
-      <button id="devices" title="Look for phones again">↻</button>
+      <button id="devices" title="Look for phones again" aria-label="Look for phones again">↻</button>
       <label class="package">App package<input id="pkg" placeholder="com.indiamart.m" value="com.indiamart.m" /></label>
       <button id="attach" class="primary">Attach session</button>
       <button id="detach">Detach</button>
@@ -43,25 +40,34 @@
           <h2>Phone</h2>
           <span id="dimensions"></span>
         </div>
-        <button id="inspectMode" class="primary" aria-pressed="true" title="Select elements and copy locators without tapping the phone">Inspect element</button>
-        <p id="inspectHint" class="muted">Inspect mode: click an element on the phone image or in the tree. Its locators appear in the middle panel.</p>
-        <div class="live-controls">
-          <label class="inline"><input id="autoRefresh" type="checkbox" />Auto-refresh screen</label>
-          <select id="refreshInterval" aria-label="Screen refresh interval"><option value="2000">Every 2 seconds</option><option value="5000">Every 5 seconds</option></select>
-          <button id="resumeLive" hidden>Resume live</button>
-        </div>
-        <p id="liveScreenStatus" class="muted" role="status">Manual refresh. Enable auto-refresh to follow changes made on the phone.</p>
+        <div class="phone-mode">
+          <button id="inspectMode" class="primary" aria-pressed="true" title="Select elements and copy locators without tapping the phone">Inspect element</button>
         <label class="inline" title="Click a control on the screenshot to tap it on the phone and record the step in one go">
-          <input id="quick" type="checkbox" /> Quick record: a click taps and records
+          <input id="quick" type="checkbox" /> Quick record
         </label>
+        </div>
+        <div class="phone-body">
+        <div class="phone-stage">
         <div id="phone">
-          <img id="screenshot" alt="Attach to display your phone" />
+          <img id="screenshot" alt="Phone screen" hidden />
+          <p id="phoneEmpty">Choose your phone, enter the app package, then select Attach session. The phone screen appears here.</p>
           <div id="matches"></div>
           <div id="highlight"></div>
           <div id="hoverHighlight"></div>
         </div>
-        <p id="hoverLocator" class="hover-locator">Move over the phone image for an instant locator preview. Click to select and copy.</p>
-        <p id="point" class="muted">Click the screenshot to inspect a control. Selecting never taps the phone.</p>
+        </div>
+        <div class="phone-side">
+        <p id="inspectHint" class="muted">A click selects a control and lists its locators. It never taps the phone.</p>
+        <p id="point" class="muted"></p>
+        <div class="live-controls">
+          <label class="inline"><input id="autoRefresh" type="checkbox" />Auto-refresh</label>
+          <select id="refreshInterval" aria-label="Screen refresh interval"><option value="2000">Every 2 s</option><option value="5000">Every 5 s</option></select>
+          <button id="resumeLive" hidden>Resume live</button>
+        </div>
+        <p id="liveScreenStatus" class="muted" role="status">Auto-refresh is off. Turn it on to follow changes made on the phone.</p>
+        </div>
+        </div>
+        <p id="hoverLocator" class="hover-locator">Point at the phone screen to preview a locator.</p>
       </section>
 
       <!-- Inspect -->
@@ -76,14 +82,14 @@
 
         <div id="selected"><strong>No control selected</strong></div>
         <section class="simple-inspector" aria-label="Simple element inspector">
-          <div class="panel-heading"><strong id="bestLocatorKind">Simple inspect</strong><span class="muted">Text · ID / label · Point</span></div>
-          <code id="bestLocatorValue">Select an element on the phone image or in the tree.</code>
+          <div class="panel-heading"><strong id="bestLocatorKind">Simple inspect</strong></div>
+          <code id="bestLocatorValue">Select a control on the phone screen or in the element tree.</code>
           <div class="toolbar">
             <button id="simpleText" disabled>Use text</button>
             <button id="simpleId" disabled>Use ID / label</button>
             <button id="simplePoint" disabled>Use point</button>
           </div>
-          <p id="bestLocatorNote" class="muted">Text and ID work when Android exposes them, including inside many WebViews. Point taps work at the selected screen position.</p>
+          <p id="bestLocatorNote" class="muted"></p>
           <div class="toolbar copy-tools" aria-label="Copy selected element">
           <button id="copyLocator" disabled title="Copy only the locator value, ready to paste">Copy locator</button>
           <button id="copyPython" disabled title="Copy driver.find_element(...) for this locator">Copy Python</button>
@@ -98,7 +104,6 @@
             <h2 id="actionHeading">Actions</h2>
             <label class="inline"><input id="record" type="checkbox" checked /> Record successful actions</label>
           </div>
-          <p class="muted action-help">Select a control above, then choose Tap, Type or Assert. Navigation actions work for the whole app.</p>
           <div class="toolbar action-navigation" aria-label="App navigation">
             <button data-global="launch_app">Launch app</button>
             <button data-global="press" data-key="BACK">Back</button>
@@ -112,7 +117,6 @@
             <button id="actionMoreTab" role="tab" aria-controls="actionMorePane" aria-selected="false" tabindex="-1">More</button>
           </div>
           <div id="actionTapPane" class="action-pane" role="tabpanel" aria-labelledby="actionTapTab">
-            <p class="muted">Tap the selected element, or its chosen screen point.</p>
             <div class="toolbar">
               <button id="tap" class="primary">Tap</button>
               <button id="longpress">Long press</button>
@@ -120,24 +124,6 @@
               <button id="scrollTo">Scroll to</button>
             </div>
           </div>
-          <details id="reliabilitySettings" class="advanced-inspect">
-            <summary>Reliability settings · waits, scrolling &amp; navigation</summary>
-            <div class="toolbar">
-              <label>Condition timeout (s)<input id="reliabilityTimeout" type="number" min="1" max="120" value="15" /></label>
-              <label>Maximum scrolls<input id="reliabilityScrolls" type="number" min="1" max="50" value="8" /></label>
-              <label>Stable bounds (ms)<input id="reliabilityStable" type="number" min="0" max="2000" value="150" /></label>
-            </div>
-            <label class="inline"><input id="suggestNavigation" type="checkbox" checked /> Suggest navigation assertions for my approval</label>
-            <label class="inline"><input id="hideKeyboardBeforeTap" type="checkbox" checked /> Dismiss keyboard before native app element taps</label>
-            <p class="muted">Tests wait for conditions. Explicit pauses and swipe gestures remain as recorded. Missing or ambiguous targets fail; locators and expected results are never silently replaced.</p>
-            <label>Off-screen scroll target (optional)<input id="scrollTargetValue" placeholder="For example: Write a review" /></label>
-            <div class="toolbar">
-              <select id="scrollTargetBy" aria-label="Scroll target locator type"><option value="text">Native text</option><option value="id">Native ID</option><option value="label">Native accessibility label</option><option value="xpath">XPath</option><option value="css">WebView CSS</option></select>
-              <select id="scrollDirection" aria-label="Scroll direction"><option value="down">Scroll down</option><option value="up">Scroll up</option><option value="right">Scroll right</option><option value="left">Scroll left</option></select>
-              <button id="reliableScroll">Scroll until visible</button>
-            </div>
-            <label>Scroll container (optional)<input id="scrollContainerValue" placeholder="Native resource ID or WebView CSS; blank chooses an unambiguous container" /></label>
-          </details>
           <div id="actionTypePane" class="action-pane" role="tabpanel" aria-labelledby="actionTypeTab" hidden>
             <label>Text to type<input id="text" placeholder="Replaces the current input value. Press Enter to type." /></label>
             <div class="secret-row">
@@ -179,6 +165,24 @@
               <button id="checkScreen" title="Record a check that the app is on this screen (activity)">Check screen</button>
             </div>
           </div>
+          <details id="reliabilitySettings" class="advanced-inspect">
+            <summary>Waits, scrolling and navigation checks</summary>
+            <div class="toolbar">
+              <label>Condition timeout (s)<input id="reliabilityTimeout" type="number" min="1" max="120" value="15" /></label>
+              <label>Maximum scrolls<input id="reliabilityScrolls" type="number" min="1" max="50" value="8" /></label>
+              <label>Stable bounds (ms)<input id="reliabilityStable" type="number" min="0" max="2000" value="150" /></label>
+            </div>
+            <label class="inline"><input id="suggestNavigation" type="checkbox" checked /> Suggest navigation assertions for my approval</label>
+            <label class="inline"><input id="hideKeyboardBeforeTap" type="checkbox" checked /> Dismiss keyboard before native app element taps</label>
+            <p class="muted">Tests wait for conditions. Explicit pauses and swipe gestures remain as recorded. Missing or ambiguous targets fail; locators and expected results are never silently replaced.</p>
+            <label>Off-screen scroll target (optional)<input id="scrollTargetValue" placeholder="For example: Write a review" /></label>
+            <div class="toolbar">
+              <select id="scrollTargetBy" aria-label="Scroll target locator type"><option value="text">Native text</option><option value="id">Native ID</option><option value="label">Native accessibility label</option><option value="xpath">XPath</option><option value="css">WebView CSS</option></select>
+              <select id="scrollDirection" aria-label="Scroll direction"><option value="down">Scroll down</option><option value="up">Scroll up</option><option value="right">Scroll right</option><option value="left">Scroll left</option></select>
+              <button id="reliableScroll">Scroll until visible</button>
+            </div>
+            <label>Scroll container (optional)<input id="scrollContainerValue" placeholder="Native resource ID or WebView CSS; blank chooses an unambiguous container" /></label>
+          </details>
         </section>
 
         <details id="advancedInspect" class="advanced-inspect">
@@ -193,7 +197,7 @@
           </div>
           <p id="searchResult" class="muted">Matches are counted on the captured screen, instantly, without asking the phone.</p>
           <input id="search" type="search" placeholder="Filter the list by text, ID, label or class" aria-label="Search controls" />
-          <div id="tree" class="scroll"></div>
+          <fieldset id="tree" class="scroll" aria-label="Controls on this screen"></fieldset>
           <div class="toolbar"><button id="verify" title="Check every candidate on the phone">Verify all on phone</button><label class="inline"><input id="coordinates" type="checkbox" />Coordinate tap</label></div>
           <div id="locators" class="scroll"></div>
           <label>Locator used for the next action<input id="selector" placeholder="Select a control, then click a locator above to use it" /></label>
@@ -235,8 +239,8 @@
           <button id="pagePreview" title="Generate a page object for every usable control on this screen">Page object for this screen</button>
           <button id="pageSave">Save page object</button>
         </div>
-        <select id="files" aria-label="Generated file"></select>
-        <pre id="code">Your Appium Python test will appear here.</pre>
+        <select id="files" aria-label="Generated file" hidden></select>
+        <pre id="code">Record steps, then choose Preview to see the Python test.</pre>
         <h3>Saved tests</h3>
         <select id="saved" aria-label="Saved tests">
           <option value="">Save a test first</option>
@@ -267,7 +271,7 @@
         </article>
         <article class="panel"><h2>2. Inspect and copy an element</h2>
           <ol><li>Click <strong>Inspect element</strong> above the phone image. Moving over the image previews locators instantly from the captured screen.</li><li>Click a control on the phone image or its row in the middle tree. Inspect mode selects it without tapping the phone.</li><li>Use the <strong>Simple inspect</strong> card to choose <strong>Use text</strong>, <strong>Use ID / label</strong> or <strong>Use point</strong>. The selector and Python code appear immediately.</li><li><strong>Copy locator</strong> copies the selector value; <strong>Copy Python</strong> copies the lookup or point-tap code; <strong>Copy element</strong> copies element details as JSON.</li></ol>
-          <p class="muted">Enable <strong>Auto-refresh screen</strong> to follow navigation on the phone. It pauses while a selection is pinned or you edit a field; click <strong>Resume live</strong> to clear the selection and continue. Viewing Tutorial or putting the browser tab in the background pauses live captures.</p>
+          <p class="muted">Enable <strong>Auto-refresh</strong> to follow navigation on the phone. It pauses while a selection is pinned or you edit a field; click <strong>Resume live</strong> to clear the selection and continue. Viewing Tutorial or putting the browser tab in the background pauses live captures.</p>
           <p class="muted">A WebView can expose native text even when its DOM is unavailable. Use text or ID when exposed, or choose a point and click Tap. Points are screen coordinates, depend on layout and scroll position, and do not identify an element for assertions. DOM/CSS selectors require an exposed WebView context.</p>
           <p class="muted">Prefer a unique ID or accessibility label. “Unique on this screen” uses the captured hierarchy. “Verified on phone” means a live lookup confirmed it. Use Verify all on phone to check every candidate.</p>
           <button data-guide-target="inspectMode">Find Inspect element</button>
